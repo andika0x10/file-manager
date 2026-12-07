@@ -1,0 +1,8 @@
+node_modules
+.vite
+out
+package-lock.json
+resources/*.cs
+resources/*.exe
+resources/*.ico
+resources/*.png
