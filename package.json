@@ -1,7 +1,7 @@
 {
   "name": "file-manager",
   "productName": "File Manager",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "private": true,
   "description": "Fast Windows File Manager with live folder sizes, tabs, and frecency sidebar",
   "repository": {
