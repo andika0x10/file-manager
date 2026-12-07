@@ -44,7 +44,7 @@ Releases are built and uploaded to GitHub Releases automatically by GitHub Actio
 npm version patch
 
 # Push commit and tag to trigger the Release workflow
-git push origin master --follow-tags
+git push origin main --follow-tags
 ```
 
 Once the **Release** workflow finishes:

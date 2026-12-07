@@ -41,7 +41,7 @@ const config: ForgeConfig = {
       setupExe: 'FileManager-Setup.exe',
       setupIcon: './resources/app-icon.ico',
       iconUrl:
-        'https://raw.githubusercontent.com/andika0x10/file-manager/master/resources/app-icon.ico',
+        'https://raw.githubusercontent.com/andika0x10/file-manager/main/resources/app-icon.ico',
     }),
     new MakerZIP({}, ['win32']),
   ],
