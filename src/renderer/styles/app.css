@@ -1218,6 +1218,7 @@ input {
   color: #107c10;
 }
 
+.settings-status-pending-restart .settings-status-icon,
 .settings-status-other-app .settings-status-icon,
 .settings-status-stale .settings-status-icon {
   color: var(--warning);

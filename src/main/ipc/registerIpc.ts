@@ -208,7 +208,7 @@ export function registerIpcHandlers(
   ipcMain.handle(IPC.EXPLORER_SET_ENABLED, async (_e, enabled: boolean) => {
     if (enabled) {
       const res = await explorerIntegration.enable();
-      if (res.status === 'enabled') {
+      if (res.status === 'enabled' || res.status === 'pending-restart') {
         await storage.saveSettings({ replaceExplorerWinE: true });
       }
       return res;
@@ -219,6 +219,9 @@ export function registerIpcHandlers(
     }
     return res;
   });
+  ipcMain.handle(IPC.EXPLORER_RESTART, () =>
+    explorerIntegration.restartExplorer(),
+  );
   ipcMain.handle(IPC.APP_CONSUME_LAUNCH_REQUEST, () => consumeLaunchRequest());
   ipcMain.handle(IPC.APP_GET_VERSION, () => app.getVersion());
 }

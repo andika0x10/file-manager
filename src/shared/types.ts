@@ -141,6 +141,7 @@ export interface AppSettings {
 
 export type ExplorerIntegrationStatus =
   | 'enabled'
+  | 'pending-restart'
   | 'disabled'
   | 'other-app'
   | 'stale'
@@ -150,6 +151,9 @@ export interface ExplorerIntegrationState {
   status: ExplorerIntegrationStatus;
   currentCommand?: string;
   expectedCommand?: string;
+  hotkeyRegistered?: boolean;
+  disabledHotkeysHasE?: boolean;
+  needsExplorerRestart?: boolean;
   error?: string;
 }
 

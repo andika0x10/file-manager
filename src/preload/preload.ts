@@ -136,6 +136,7 @@ const api: FileManagerAPI = {
   getExplorerStatus: () => ipcRenderer.invoke(IPC.EXPLORER_GET_STATUS),
   setExplorerEnabled: (enabled: boolean) =>
     ipcRenderer.invoke(IPC.EXPLORER_SET_ENABLED, enabled),
+  restartExplorer: () => ipcRenderer.invoke(IPC.EXPLORER_RESTART),
   onOpenRequest: (callback: (request: OpenRequest) => void) => {
     const listener = (
       _event: Electron.IpcRendererEvent,

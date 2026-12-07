@@ -75,6 +75,7 @@ export const IPC = {
   SETTINGS_SET: 'settings:set',
   EXPLORER_GET_STATUS: 'explorer:get-status',
   EXPLORER_SET_ENABLED: 'explorer:set-enabled',
+  EXPLORER_RESTART: 'explorer:restart',
   APP_OPEN_REQUEST: 'app:open-request',
   APP_CONSUME_LAUNCH_REQUEST: 'app:consume-launch-request',
   APP_GET_VERSION: 'app:get-version',
@@ -173,6 +174,7 @@ export interface FileManagerAPI {
   setSettings(settings: Partial<AppSettings>): Promise<AppSettings>;
   getExplorerStatus(): Promise<ExplorerIntegrationState>;
   setExplorerEnabled(enabled: boolean): Promise<ExplorerIntegrationState>;
+  restartExplorer(): Promise<ExplorerIntegrationState>;
   onOpenRequest(callback: (request: OpenRequest) => void): () => void;
   consumeLaunchRequest(): Promise<OpenRequest | null>;
   getAppVersion(): Promise<string>;

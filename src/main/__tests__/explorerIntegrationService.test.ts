@@ -1,10 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { THIS_PC_PATH } from '../../shared/format';
 import {
+  addDisabledHotkey,
   buildExplorerCommand,
   classifyExplorerStatus,
+  hasDisabledHotkey,
   parseLaunchArgs,
   parseRegQueryDefaultValue,
+  removeDisabledHotkey,
 } from '../services/explorerIntegrationService';
 
 describe('explorerIntegrationService helpers', () => {
@@ -15,7 +18,7 @@ describe('explorerIntegrationService helpers', () => {
     expect(buildExplorerCommand(expectedExe)).toBe(`"${expectedExe}" --win-e`);
   });
 
-  it('parses reg.exe query /ve output across locales', () => {
+  it('parses reg.exe query /ve and /v output across locales', () => {
     const enOut = [
       '',
       'HKEY_CURRENT_USER\\Software\\Classes\\CLSID\\{52205fd8-5dfb-447d-801a-d0b52f2e83e1}\\shell\\opennewwindow\\command',
@@ -32,10 +35,43 @@ describe('explorerIntegrationService helpers', () => {
       '"C:\\Apps\\Files.exe" --win-e',
     );
 
+    const disabledHotkeysOut = [
+      'HKEY_CURRENT_USER\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced',
+      '    DisabledHotkeys    REG_SZ    XE',
+    ].join('\r\n');
+    expect(parseRegQueryDefaultValue(disabledHotkeysOut)).toBe('XE');
+
+    const emptyValOut = [
+      'HKEY_CURRENT_USER\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced',
+      '    DisabledHotkeys    REG_SZ    ',
+    ].join('\r\n');
+    expect(parseRegQueryDefaultValue(emptyValOut)).toBe('');
+
     expect(parseRegQueryDefaultValue('')).toBeNull();
   });
 
-  it('classifies registry status accurately', () => {
+  it('merges and unmerges DisabledHotkeys string safely', () => {
+    expect(hasDisabledHotkey(null, 'E')).toBe(false);
+    expect(hasDisabledHotkey('', 'E')).toBe(false);
+    expect(hasDisabledHotkey('X', 'E')).toBe(false);
+    expect(hasDisabledHotkey('e', 'E')).toBe(true);
+    expect(hasDisabledHotkey('XE', 'E')).toBe(true);
+
+    expect(addDisabledHotkey(null, 'E')).toBe('E');
+    expect(addDisabledHotkey('', 'E')).toBe('E');
+    expect(addDisabledHotkey('x', 'E')).toBe('xE');
+    expect(addDisabledHotkey('XE', 'E')).toBe('XE');
+    expect(addDisabledHotkey('xe', 'E')).toBe('xe');
+
+    expect(removeDisabledHotkey(null, 'E')).toBe('');
+    expect(removeDisabledHotkey('', 'E')).toBe('');
+    expect(removeDisabledHotkey('E', 'E')).toBe('');
+    expect(removeDisabledHotkey('XE', 'E')).toBe('X');
+    expect(removeDisabledHotkey('xEeR', 'E')).toBe('xR');
+    expect(removeDisabledHotkey('x', 'E')).toBe('x');
+  });
+
+  it('classifies registry status accurately without runtime signals', () => {
     expect(classifyExplorerStatus(null, expectedExe)).toBe('disabled');
     expect(classifyExplorerStatus('   ', expectedExe)).toBe('disabled');
 
@@ -60,6 +96,48 @@ describe('explorerIntegrationService helpers', () => {
       classifyExplorerStatus(
         '"C:\\Program Files\\Files\\Files.exe"',
         expectedExe,
+      ),
+    ).toBe('other-app');
+  });
+
+  it('classifies runtime status accurately with hotkey and DisabledHotkeys signals', () => {
+    expect(
+      classifyExplorerStatus(`"${expectedExe}" --win-e`, expectedExe, {
+        disabledHotkeysHasE: true,
+        hotkeyRegistered: true,
+      }),
+    ).toBe('enabled');
+
+    expect(
+      classifyExplorerStatus(`"${expectedExe}" --win-e`, expectedExe, {
+        disabledHotkeysHasE: true,
+        hotkeyRegistered: false,
+      }),
+    ).toBe('pending-restart');
+
+    // Legacy CLSID-only setup without DisabledHotkeys should report stale so it upgrades
+    expect(
+      classifyExplorerStatus(`"${expectedExe}" --win-e`, expectedExe, {
+        disabledHotkeysHasE: false,
+        hotkeyRegistered: false,
+      }),
+    ).toBe('stale');
+
+    expect(
+      classifyExplorerStatus(null, expectedExe, {
+        disabledHotkeysHasE: false,
+        hotkeyRegistered: false,
+      }),
+    ).toBe('disabled');
+
+    expect(
+      classifyExplorerStatus(
+        '"C:\\Program Files\\Files\\Files.exe"',
+        expectedExe,
+        {
+          disabledHotkeysHasE: false,
+          hotkeyRegistered: false,
+        },
       ),
     ).toBe('other-app');
   });

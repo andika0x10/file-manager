@@ -136,6 +136,7 @@ interface FileManagerStore {
   toggleSettings: () => Promise<void>;
   refreshExplorerStatus: () => Promise<void>;
   setExplorerEnabled: (enabled: boolean) => Promise<void>;
+  restartExplorer: () => Promise<void>;
 
   // Events from main
   applySizeUpdates: (updates: FolderSizeProgress[]) => void;
@@ -908,8 +909,40 @@ export const useFileManagerStore = create<FileManagerStore>((set, get) => {
           get().showToast(result.error, 'error');
         } else if (enabled && result.status === 'enabled') {
           get().showToast('Win + E now opens File Manager');
+        } else if (enabled && result.status === 'pending-restart') {
+          get().showToast('Restart Windows Explorer to activate Win + E');
         } else if (!enabled && result.status === 'disabled') {
-          get().showToast('Restored Windows Explorer for Win + E');
+          get().showToast(
+            result.needsExplorerRestart
+              ? 'Restart Windows Explorer to restore Win + E'
+              : 'Restored Windows Explorer for Win + E',
+          );
+        }
+      } finally {
+        set({ explorerBusy: false });
+      }
+    },
+
+    restartExplorer: async () => {
+      set({ explorerBusy: true });
+      try {
+        const result = await window.api.restartExplorer();
+        set({ explorerIntegration: result });
+        if (result.error) {
+          get().showToast(result.error, 'error');
+        } else if (result.status === 'enabled') {
+          get().showToast(
+            'Windows Explorer restarted — Win + E now opens File Manager',
+          );
+        } else if (result.status === 'disabled') {
+          get().showToast(
+            'Windows Explorer restarted — Win + E restored to Windows Explorer',
+          );
+        } else if (result.status === 'pending-restart') {
+          get().showToast(
+            'Win + E is still held by another app or Windows Explorer',
+            'error',
+          );
         }
       } finally {
         set({ explorerBusy: false });

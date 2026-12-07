@@ -11,7 +11,7 @@ File manager khusus Windows yang menggantikan pengalaman Windows Explorer untuk 
 3. **Hidden files selalu tampil** (tanpa toggle).
 4. **File extension selalu tampil** (tanpa toggle).
 
-Bukan tujuan: menggantikan Explorer sebagai default (Win+E), cross-platform (macOS/Linux).
+Bukan tujuan: cross-platform (macOS/Linux). Integrasi opsional Win+E per-user (tanpa admin) tersedia di Settings.
 
 ## 2. Keputusan yang Sudah Ditetapkan
 
@@ -32,7 +32,7 @@ Bukan tujuan: menggantikan Explorer sebagai default (Win+E), cross-platform (mac
 | Preview                | Preview pane untuk **gambar** saja                                                                                                                                                                                                                         |
 | Tema                   | **Light mode**, background `#FFFFFF`                                                                                                                                                                                                                       |
 | Bahasa UI              | English (asumsi — ganti jika pemilik minta Bahasa Indonesia)                                                                                                                                                                                               |
-| Default file manager   | **Tidak** — aplikasi terpisah                                                                                                                                                                                                                              |
+| Default file manager   | Opsional per-user untuk shortcut Win+E (tanpa admin) lewat Settings                                                                                                                                                                                        |
 
 ## 3. Arsitektur
 

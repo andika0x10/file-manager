@@ -1,14 +1,25 @@
-import { app, BrowserWindow, net, protocol } from 'electron';
+import {
+  app,
+  BrowserWindow,
+  globalShortcut,
+  Menu,
+  nativeImage,
+  net,
+  protocol,
+  Tray,
+} from 'electron';
 import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import started from 'electron-squirrel-startup';
 import { updateElectronApp, UpdateSourceType } from 'update-electron-app';
+import { THIS_PC_PATH } from '../shared/format';
 import { IPC } from '../shared/ipc';
 import type { OpenRequest } from '../shared/types';
 import {
   ExplorerIntegrationService,
   parseLaunchArgs,
+  WIN_E_ACCELERATOR,
 } from './services/explorerIntegrationService';
 import { FileOpsService } from './services/fileOpsService';
 import { SizeService } from './services/sizeService';
@@ -20,6 +31,11 @@ function handleSquirrelExplorerHooks(): void {
   const explorer = new ExplorerIntegrationService(app.isPackaged);
   if (process.argv.includes('--squirrel-uninstall')) {
     explorer.disableSync();
+    try {
+      app.setLoginItemSettings({ openAtLogin: false });
+    } catch {
+      // Never block Squirrel uninstall lifecycle
+    }
   } else if (process.argv.includes('--squirrel-updated')) {
     try {
       const settingsPath = path.join(app.getPath('userData'), 'settings.json');
@@ -58,7 +74,34 @@ protocol.registerSchemesAsPrivileged([
 
 let mainWindow: BrowserWindow | null = null;
 let sizeService: SizeService | null = null;
+let storageRef: StorageService | null = null;
+let tray: Tray | null = null;
+let isQuitting = false;
+let keepInTray = false;
 let pendingLaunchRequest: OpenRequest | null = parseLaunchArgs(process.argv);
+const startedInBackground =
+  process.argv.includes('--background') && !pendingLaunchRequest;
+
+function focusOrOpenWindow(req: OpenRequest | null): void {
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    if (mainWindow.isMinimized()) mainWindow.restore();
+    mainWindow.show();
+    // Briefly toggle always-on-top so Windows allows bringing the window forward
+    mainWindow.setAlwaysOnTop(true);
+    mainWindow.focus();
+    mainWindow.setAlwaysOnTop(false);
+    if (req) {
+      mainWindow.webContents.send(IPC.APP_OPEN_REQUEST, req);
+    }
+  } else {
+    if (req) {
+      pendingLaunchRequest = req;
+    }
+    if (storageRef) {
+      void createWindow(storageRef, true);
+    }
+  }
+}
 
 const gotTheLock = app.requestSingleInstanceLock();
 if (!gotTheLock) {
@@ -66,19 +109,7 @@ if (!gotTheLock) {
 } else {
   app.on('second-instance', (_event, commandLine) => {
     const req = parseLaunchArgs(commandLine);
-    if (mainWindow && !mainWindow.isDestroyed()) {
-      if (mainWindow.isMinimized()) mainWindow.restore();
-      mainWindow.show();
-      // Briefly toggle always-on-top so Windows allows bringing the window forward
-      mainWindow.setAlwaysOnTop(true);
-      mainWindow.focus();
-      mainWindow.setAlwaysOnTop(false);
-      if (req) {
-        mainWindow.webContents.send(IPC.APP_OPEN_REQUEST, req);
-      }
-    } else if (req) {
-      pendingLaunchRequest = req;
-    }
+    focusOrOpenWindow(req);
   });
 }
 
@@ -91,7 +122,48 @@ function findAppIcon(): string | undefined {
   return candidates.find((c) => fs.existsSync(c));
 }
 
-async function createWindow(storage: StorageService): Promise<void> {
+function syncTray(active: boolean): void {
+  keepInTray = active;
+  if (active && !tray) {
+    const iconPath = findAppIcon();
+    const icon = iconPath
+      ? nativeImage.createFromPath(iconPath)
+      : nativeImage.createEmpty();
+    tray = new Tray(icon);
+    tray.setToolTip('File Manager (Win + E)');
+    tray.setContextMenu(
+      Menu.buildFromTemplate([
+        {
+          label: 'Open File Manager',
+          click: () => focusOrOpenWindow(null),
+        },
+        {
+          label: 'Open This PC (Win + E)',
+          click: () => focusOrOpenWindow({ path: THIS_PC_PATH }),
+        },
+        { type: 'separator' },
+        {
+          label: 'Quit (pauses Win + E)',
+          click: () => {
+            isQuitting = true;
+            app.quit();
+          },
+        },
+      ]),
+    );
+    tray.on('click', () => {
+      focusOrOpenWindow(null);
+    });
+  } else if (!active && tray) {
+    tray.destroy();
+    tray = null;
+  }
+}
+
+async function createWindow(
+  storage: StorageService,
+  showImmediately = true,
+): Promise<void> {
   const session = await storage.loadSession();
   const savedBounds = session?.windowBounds;
 
@@ -102,6 +174,7 @@ async function createWindow(storage: StorageService): Promise<void> {
     y: savedBounds?.y,
     minWidth: 720,
     minHeight: 480,
+    show: showImmediately,
     backgroundColor: '#FFFFFF',
     autoHideMenuBar: true,
     title: 'File Manager',
@@ -121,8 +194,21 @@ async function createWindow(storage: StorageService): Promise<void> {
   });
 
   if (savedBounds?.maximized) {
-    mainWindow.maximize();
+    if (showImmediately) {
+      mainWindow.maximize();
+    } else {
+      mainWindow.once('show', () => {
+        mainWindow?.maximize();
+      });
+    }
   }
+
+  mainWindow.on('close', (event) => {
+    if (!isQuitting && keepInTray) {
+      event.preventDefault();
+      mainWindow?.hide();
+    }
+  });
 
   if (MAIN_WINDOW_VITE_DEV_SERVER_URL) {
     await mainWindow.loadURL(MAIN_WINDOW_VITE_DEV_SERVER_URL);
@@ -161,14 +247,49 @@ app.whenReady().then(async () => {
   });
 
   const storage = new StorageService();
+  storageRef = storage;
   await storage.ensureLoaded();
 
-  const explorerIntegration = new ExplorerIntegrationService(app.isPackaged);
+  let explorerIntegration!: ExplorerIntegrationService;
+  const hotkeyAdapter = {
+    register: () => {
+      if (globalShortcut.isRegistered(WIN_E_ACCELERATOR)) return true;
+      return globalShortcut.register(WIN_E_ACCELERATOR, () => {
+        focusOrOpenWindow({ path: THIS_PC_PATH });
+      });
+    },
+    unregister: () => {
+      globalShortcut.unregister(WIN_E_ACCELERATOR);
+    },
+    isRegistered: () => globalShortcut.isRegistered(WIN_E_ACCELERATOR),
+    setLoginItem: (enabled: boolean) => {
+      if (!app.isPackaged) return;
+      app.setLoginItemSettings({
+        openAtLogin: enabled,
+        path: explorerIntegration.getExpectedExePath(),
+        args: enabled ? ['--background'] : [],
+      });
+    },
+    onStateChanged: (active: boolean) => {
+      syncTray(active);
+    },
+  };
+
+  explorerIntegration = new ExplorerIntegrationService(
+    app.isPackaged,
+    process.execPath,
+    hotkeyAdapter,
+  );
+
   const settings = await storage.loadSettings();
   if (settings.replaceExplorerWinE && explorerIntegration.isSupported()) {
     const status = await explorerIntegration.getStatus();
     if (status.status === 'stale') {
       await explorerIntegration.enable();
+    } else if (status.disabledHotkeysHasE) {
+      hotkeyAdapter.setLoginItem(true);
+      hotkeyAdapter.register();
+      syncTray(true);
     }
   }
 
@@ -211,15 +332,26 @@ app.whenReady().then(async () => {
       return req;
     },
   );
-  await createWindow(storage);
+
+  const showInitially = !(startedInBackground && keepInTray);
+  await createWindow(storage, showInitially);
+});
+
+app.on('will-quit', () => {
+  globalShortcut.unregisterAll();
 });
 
 app.on('before-quit', () => {
+  isQuitting = true;
+  if (tray) {
+    tray.destroy();
+    tray = null;
+  }
   sizeService?.dispose();
 });
 
 app.on('window-all-closed', () => {
-  if (process.platform !== 'darwin') {
+  if (process.platform !== 'darwin' && !keepInTray) {
     app.quit();
   }
 });
